@@ -1,0 +1,7 @@
+.takes{min-width:0;display:grid;gap:12px;background:#15191c;color:#e9e8e4;padding:16px;border:1px solid #ffffff21;border-radius:12px;overflow-wrap:anywhere;font-size:13px}
+details.takes{display:block}.takes summary{cursor:pointer;padding:9px;color:#edcf9c}.takes p,.takes small{font-size:12px;line-height:1.65;color:#b0b9bc;white-space:pre-wrap;margin:6px 0}
+.takes .takeAlert{color:#ffb29c}.takes label{display:grid;gap:6px;min-width:0;color:#dedbd3;margin:5px 0}
+.takes :is(input:not([type=checkbox]),textarea,select){display:block;width:100%;min-width:0;padding:9px;margin:4px 0;background:#0e1115;color:#eee;border:1px solid #ffffff23;border-radius:6px;font:inherit}
+.takes button{font-size:12px;max-width:100%;height:auto;min-height:32px;white-space:normal;padding:7px 11px;background:#292e33;border:1px solid #ffffff20;border-radius:7px;color:#eee;cursor:pointer}
+.takes button:hover{color:#efcf9b;border-color:#efcf9b}.takes button:disabled{opacity:.45;cursor:not-allowed}
+.takebuttons{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.takegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px}.takegrid>div{min-width:0;padding:6px;border-radius:8px}.takegrid .selectedTake{outline:1px solid #dabc88}.takegrid video{display:block;width:100%;background:black;max-height:320px}

@@ -1,4 +1,6 @@
 'use client'
+import {Review} from './Review'
+import {Receipt,clientKey} from './Receipt'
 import {useState,useEffect,useRef,type FormEvent} from 'react'
 import {FileJson,Plus,Play,ChevronLeft,ChevronRight,Download,Clapperboard,Check,PenLine,Upload,Pause,Copy,Settings2,TriangleAlert,NotebookPen,MessageSquare,LockKeyhole,Archive,Workflow,Layers3,Clock3} from 'lucide-react'
 import {machines,stages,statuses,engines,assignee,missing,type Task,type Data,type Project,type Skill,type FileRef,uid,makeTask,pic,covers,version} from './model'
@@ -99,9 +101,9 @@ function packet(t:Task,p:Project,data:Data){
  const fields:Record<string,string>={项目:p.title,节点:t.title,编号:t.id,本地编号:t.localId||"未填写，请核对",设备:machines[t.mac],工作流:engines[t.engine],提示词:t.prompt}
  const prompt=skill?.body.replace(/\{(项目|节点|编号|设备|工作流|提示词)\}/g,(_,k)=>fields[k])||t.prompt
  const instruction=[p.demo?'【示例项目，仅用于演练】':'',prompt,'项目《'+p.title+'》 · '+t.title+' · '+version(t.rev),t.localId&&"本地任务 "+t.localId,'执行设备 '+machines[t.mac]+'，审核设备 '+machines[t.review],engines[t.engine]+' · '+p.ratio+(t.engine===3?'':' · '+t.seconds+' 秒'),t.refs&&'参考素材 '+t.refs,t.params&&'参数 '+t.params,...data.tasks.filter(x=>t.deps.includes(x.id)).map(x=>'前序「'+x.title+'」'+(x.status===3?x.result||'已完成':'尚未完成'))].filter(Boolean).join('\n')
- return {format:'xls-web-handoff-1',project:p.title,demo:p.demo,node:t.id,localTaskId:t.localId||null,title:t.title,version:version(t.rev),stage:t.stage,engine:engines[t.engine],assignee:machines[t.mac],reviewer:machines[t.review],status:statuses[t.status],skill:skill?.name,skillVersion:skill?.version,aspect:p.ratio,seconds:t.seconds,prompt:t.prompt,references:t.refs,parameters:t.params,instruction}
+ return {receipt:t.receipt,history:t.tickets,selected:t.takes?.find(r=>r.decision==='选用')?.label,format:'xls-web-handoff-1',project:p.title,demo:p.demo,node:t.id,localTaskId:t.localId||null,title:t.title,version:version(t.rev),stage:t.stage,engine:engines[t.engine],assignee:machines[t.mac],reviewer:machines[t.review],status:statuses[t.status],skill:skill?.name,skillVersion:skill?.version,aspect:p.ratio,seconds:t.seconds,prompt:t.prompt,references:t.refs,parameters:t.params,instruction}
 }
-const labels:Record<string,string>={start:'开始处理',submit:'提交审核',block:'标记阻塞',approve:'审核通过',reject:'退回修改',reopen:'重新开启',comment:'添加记录'}
+const labels:Record<string,string>={start:'签收并开始',submit:'提交审核',block:'标记阻塞',approve:'审核通过',reject:'退回修改',reopen:'重新开启',comment:'添加记录'}
 export function TaskView({t}:{t:Task}){
  const {data,open,close,save,busy,machine,say}=useDesk()
  const p=data.projects.find(p=>p.id===t.pid)!
@@ -117,14 +119,16 @@ export function TaskView({t}:{t:Task}){
  if(stale||busy)return
  if(['submit','block','reject','comment'].includes(mode)&&!note.trim()&&(!files.length||['block','reject'].includes(mode))){say('请先填写交付内容或处理原因');return}
  if(['reopen','approve','reject'].includes(mode)&&ask!==mode){confirm(mode);return}
- if(await save({mode,id:t.id,note,files})){set('');store([]);confirm('');close()}
+ if(mode==='start'&&(t.receipt||t.status===4)&&!window.confirm('已核对历史回执和生成队列，确认不会重复执行？'))return
+ if(await save({mode,id:t.id,note,files,client:clientKey(),checked:true})){set('');store([]);confirm('');close()}
  }
  return <Modal title={t.title} close={close} wide>
  <div className="nodelead"><img src={pic(t.thumb||p.cover)} alt=""/><div className="grow"><div className="line"><State t={t}/><span>{version(t.rev)}</span><Engine i={t.engine}/></div><p>{p.title}{p.demo?'（示例）':''} · {t.stage}</p><small>{t.localId?"本地 "+t.localId+" · ":""}{t.id}</small></div>
  {![2,3].includes(t.status)&&!p.archived&&<button className="btn" onClick={()=>open('edit',t.id)}><PenLine/>编辑与改派</button>}</div>
- <div className="tabs">{['节点处理','工作流与指令','交接记录 ('+events.length+')'].map((s,i)=><button key={s} className={tab===i?'on':''} onClick={()=>setTab(i)}>{s}</button>)}</div>
+ <div className="tabs">{['节点处理','工作流与指令','交接记录 ('+events.length+')','版本审片'].map((s,i)=><button key={s} className={tab===i?'on':''} onClick={()=>setTab(i)}>{s}</button>)}</div>
  {tab===0&&<div className="stack">
  <div className="assignment"><span>执行设备<strong>{machines[t.mac]}</strong></span><span>审核设备<strong>{machines[t.review]}</strong></span><span>当前操作端<strong>{machines[machine]||'控制台'}</strong></span></div>
+ {!p.archived&&<Receipt t={t}/>}
  {t.prompt&&<div><h4>任务要求</h4><p className="copytext">{t.prompt}</p></div>}
  {(t.refs||t.params)&&<p className="muted">{[t.refs,t.params].filter(Boolean).join(' · ')}</p>}
  {deps.length>0&&<div><h4>前置节点</h4>{deps.map(k=><div className="dep" key={k.id}><button className="between" onClick={()=>open('task',k.id)}><span>{k.title}</span><State t={k}/></button>{k.status===3&&<><p>{k.result}</p><Files list={k.files}/></>}</div>)}</div>}
@@ -142,6 +146,7 @@ export function TaskView({t}:{t:Task}){
  <div className="actions"><Copier value={info.instruction}/>{t.prompt&&<Copier value={t.prompt} title="复制提示词"/>}<button className="btn" onClick={()=>dump(t.title+'-'+info.version,info)}><Download/>交接单</button></div>
  <p className="muted fine">交接单为站内 JSON 记录。请先核对前置任务，再到对应设备执行，完成后回到此处提交结果。</p>
  {(t.engine===1||t.engine===2)&&<Comfy t={t}/>}</div>}
+ {tab===3&&<Review key={t.id} locked={p.archived} records={t.takes||[]} brief={t.prompt||t.title} save={(item:any)=>save({mode:"recordTake",id:t.id,item})}/>}
  {tab===2&&<Feed events={events}/>}
  </Modal>
 }

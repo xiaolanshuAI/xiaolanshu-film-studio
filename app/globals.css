@@ -1,3 +1,4 @@
+@import "./finish.css";
 *{box-sizing:border-box}
 :root{color-scheme:dark;--bg:#0c0d10;--panel:#17181c;--edge:#2b2c31;--text:#f6f6f7;--dim:#a5a7b0;--sub:#868992;--hot:#ff8047;--line:#25262b;--radius:14px}
 body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif;-webkit-font-smoothing:antialiased}

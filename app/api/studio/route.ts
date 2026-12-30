@@ -1,4 +1,5 @@
 import {env} from 'cloudflare:workers'
+import {guard,ttl,uniqueTicket} from '../../lease.mjs'
 import {z} from 'zod'
 import {sequence,example,machines,stages,missing,engines,type Data,type Entry,type Task} from '../../model'
 export const dynamic='force-dynamic'
@@ -10,6 +11,11 @@ const file=z.object({key:id,name:z.string().max(255),size:z.number().nonnegative
 const proj=z.object({id,title:name,genre:name,ratio:name,duration:name,desc:str,cover:z.string().max(80),demo:z.boolean(),archived:z.boolean()})
 const skill=z.object({id,name,version:name,body:str,enabled:z.boolean(),macs:z.array(mac).min(1).max(3),files:z.array(file).max(10)})
 const task=z.object({id,localId:z.string().trim().max(128).optional(),pid:id,title:name,stage:z.enum(stages as [string,...string[]]),mac,review:mac,engine:z.number().int().min(0).max(3),prompt:str,refs:str,thumb:z.string().max(80),deps:z.array(id).max(100),skill:z.string().max(64),seconds:z.number().int().min(1).max(3600),params:str})
+const take=z.object({
+ id:id,when:z.number(),decision:z.enum(['选用','返修','留档']),label:name,name:z.string().max(300),bytes:z.number().nonnegative(),
+ stats:z.object({alerts:z.array(z.object({at:z.number(),message:z.string().max(120)})).max(100),duration:z.number().nonnegative(),size:name,count:z.number(),drift:z.number(),reliable:z.number()}),
+ ratings:z.record(z.string().max(30),z.enum(['通过','需改','不适用',''])),marks:z.array(z.object({at:z.number(),text:z.string().max(340)})).max(25),revision:str
+})
 async function load(){
  const query=()=>db().prepare("SELECT * FROM studio WHERE id='main'").first<{data:string,rev:number}>()
  let row=await query()
@@ -77,6 +83,8 @@ export async function POST(req:Request){
  }
  if(input.deps.some(cycle))return err('前置节点不存在或形成了循环依赖')
  if(old&&old.status===1&&input.deps.some(id=>!d.tasks.find(t=>t.id===id&&t.status===3)))return err('进行中的任务不能添加未完成的前置节点')
+ if(input.localId&&d.tasks.some(t=>t.id!==input.id&&t.localId===input.localId))return err('本地任务编号已使用')
+ if(old?.status===1)return err('执行中请先标记阻塞再编辑或改派')
  const info=machines[input.mac]+' · '+engines[input.engine]
  const next:Task={status:0,result:'',files:[],...old,...input,when,rev:(old?.rev||0)+1}
  log(old?(old.mac!==input.mac?'改派节点':'编辑节点'):'新建节点',input.title,input.pid,input.id,info)
@@ -85,6 +93,30 @@ export async function POST(req:Request){
  const t=d.tasks.find(t=>t.id===b.id)
  if(!t||!d.projects.some(p=>p.id===t.pid&&!p.archived))return err('节点不可用')
  const note=str.parse(b.note||'').trim(),files=z.array(file).max(8).parse(b.files||[])
+ const client=z.string().uuid().safeParse(b.client)
+ const issue=guard(t,b.mode,who.success?who.data:-1,client.success?client.data:'',when,b.checked===true)
+ if(issue)return err(issue)
+ if(b.mode==='recordTake'){
+ const item=take.parse(b.item)
+ if(t.takes?.some(x=>x.id===item.id))return err('该版已保存')
+ if(item.decision==='选用'&&(['人物与服饰','肢体与接触','运镜与构图','闪烁与形变','剧情与动作','技术规格'].some(k=>!['通过','不适用'].includes(item.ratings[k]))||!Object.values(item.ratings).includes('通过')))return err('请完成审片')
+ t.takes=[{...item,when},...(t.takes||[])]
+ log('审片 · '+item.decision,t.title,t.pid,t.id,item.label)
+ }else if(['claim','renew','receipt'].includes(b.mode)){
+ if(t.status!==1||!client.success)return err('请先签收节点')
+ if(b.mode==='receipt'){
+ const ticket=z.string().trim().min(1).max(128).parse(b.ticket)
+ if(!uniqueTicket(d.tasks,ticket))return err('回执编号已使用，请查阅历史记录')
+ const path=z.string().trim().min(1).max(400).parse(b.path)
+ const hash=z.string().regex(/^(?:[0-9a-fA-F]{64})?$/).parse(b.hash)
+ t.tickets=[...(t.tickets||[]),ticket]
+ t.receipt=[ticket,path,hash].filter(Boolean).join(' · ')
+ log('登记回执',t.title,t.pid,t.id,t.receipt)
+ }else{
+ t.lease={client:client.data,machine:t.mac,until:when+ttl}
+ log(b.mode==='renew'?'签收续期':'核对后接管',t.title,t.pid,t.id)
+ }
+ }else{
  const transitions:Record<string,[number[],number,string]>={
  start:[[0,5,4],1,'开始处理'],submit:[[1],2,'提交审核'],approve:[[2],3,'审核通过'],reject:[[2],5,'退回修改'],block:[[0,1,5],4,'标记阻塞'],reopen:[[3],0,'重新开启'],comment:[[0,1,2,3,4,5],-1,'补充记录']}
  if(!Object.hasOwn(transitions,b.mode))return err('操作无效')
@@ -93,11 +125,15 @@ export async function POST(req:Request){
  if(to>=1&&to<=3&&missing(t,d.tasks).length)return err('请先完成前置节点')
  if([4,5,-1,2].includes(to)&&!note&&(!files.length||[4,5].includes(to)))return err('请填写交付内容或处理说明')
  if(to===0&&d.tasks.some(n=>n.deps.includes(t.id)&&[1,2,3].includes(n.status)))return err('后续节点已启动，请先处理后续节点')
+ if(to===1&&client.success)t.lease={machine:t.mac,client:client.data,until:when+ttl}
+ if(to>=0&&to!==1)delete t.lease
  if(to===2){t.result=note;t.files=files}
  if(to===5||to===0)t.rev++
  if(to>=0)t.status=to
+ if(to===3){ for(const next of d.tasks.filter(x=>x.deps.includes(t.id)&&x.status===0&&missing(x,d.tasks).length===0))log('前序已通过 · 等待签收',next.title,next.pid,next.id,machines[next.mac]+' · '+t.title+' · '+(t.receipt||t.result).slice(0,300)) }
  t.when=when
  log(action,t.title,t.pid,t.id,note,files)
+ }
  }
  const data=JSON.stringify(d)
  if(new TextEncoder().encode(data).length>1850000)return err('记录容量不足，请将长文以附件形式提交。')
