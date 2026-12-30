@@ -9,7 +9,7 @@ export type Project={id:string,title:string,desc:string,ratio:string,duration:st
 export type Task={lease?:{client:string,machine:number,until:number},receipt?:string,tickets?:string[],takes?:any[],id:string,localId?:string,pid:string,title:string,stage:string,mac:number,review:number,engine:number,status:number,prompt:string,refs:string,thumb:string,deps:string[],skill:string,seconds:number,params:string,rev:number,result:string,files:FileRef[],when:number}
 export type Skill={id:string,name:string,version:string,body:string,macs:number[],enabled:boolean,files:FileRef[]}
 export type Entry={when:number,actor:string,action:string,task:string,pid:string,title:string,note:string,files?:FileRef[]}
-export type Data={projects:Project[],tasks:Task[],skills:Skill[],events:Entry[]}
+export type Data={trials?:any[],projects:Project[],tasks:Task[],skills:Skill[],events:Entry[]}
 export const uid=()=>crypto.randomUUID()
 export const pic=(src:string)=>covers.includes(src)?src:('/api/asset?key='+encodeURIComponent(src))
 export const assignee=(t:Task)=>t.status===2?t.review:t.mac

@@ -1,3 +1,4 @@
+import {metrics,mayAdopt} from '../../bench.mjs'
 import {env} from 'cloudflare:workers'
 import {guard,ttl,uniqueTicket} from '../../lease.mjs'
 import {z} from 'zod'
@@ -64,6 +65,23 @@ export async function POST(req:Request){
  }
  }else if(b.mode==='archive'&&p){
  p.archived=!p.archived;log(p.archived?'归档项目':'恢复项目',p.title,p.id)
+ }else if(b.mode==='trial'){
+ const sample=z.object({output:z.string().trim().min(1).max(4000),scores:z.array(z.number().int().min(1).max(5)).length(4),seconds:z.number().min(0).max(1e8),runs:z.number().int().positive(),fails:z.number().int().nonnegative()})
+ const t=z.object({id,skill:id,base:name,previous:str,version:name,body:z.string().trim().min(1).max(10000),fixture:z.string().trim().min(1).max(2000),samples:z.array(sample).length(2),note:z.string().trim().min(1).max(2000),order:z.array(z.number().int().min(0).max(1)).length(2)}).parse(b.item)
+ const s=d.skills.find(x=>x.id===t.skill)
+ if(!s||s.version!==t.base||s.body!==t.previous||t.version===s.version||t.body===s.body.trim()||t.order[0]===t.order[1]||d.trials?.some(x=>x.id===t.id))return err('基线或版本不匹配，请重新核对')
+ t.samples.forEach(metrics)
+ d.trials=[{...t,status:'待决定',when},...(d.trials||[])]
+ log('提交盲测',s.name,'','',t.version)
+ }else if(b.mode==='decide'){
+ const t=d.trials?.find(t=>t.id===b.id),s=d.skills.find(x=>x.id===t?.skill)
+ if(!s||t.status!=='待决定'||typeof b.adopt!=='boolean')return err('评测已结束或不存在')
+ if(b.adopt){
+ if(!mayAdopt(s,t,b.confirmed===true))return err('原模板已变化或未确认')
+ s.version=t.version;s.body=t.body
+ }
+ t.status=b.adopt?'已批准':'保留原版';t.decided=when
+ log('盲测 · '+t.status,s.name,'','',t.version)
  }else if(b.mode==='skill'){
  const s=skill.parse(b.value)
  const old=d.skills.find(k=>k.id===s.id)

@@ -99,7 +99,7 @@ export function Story({tasks,p}:{tasks:Task[],p:Project}){
 function packet(t:Task,p:Project,data:Data){
  const skill=data.skills.find(s=>s.id===t.skill&&s.enabled&&s.macs.includes(t.mac))
  const fields:Record<string,string>={项目:p.title,节点:t.title,编号:t.id,本地编号:t.localId||"未填写，请核对",设备:machines[t.mac],工作流:engines[t.engine],提示词:t.prompt}
- const prompt=skill?.body.replace(/\{(项目|节点|编号|设备|工作流|提示词)\}/g,(_,k)=>fields[k])||t.prompt
+ const prompt=skill?.body.replace(/\{(项目|节点|编号|本地编号|设备|工作流|提示词)\}/g,(_,k)=>fields[k])||t.prompt
  const instruction=[p.demo?'【示例项目，仅用于演练】':'',prompt,'项目《'+p.title+'》 · '+t.title+' · '+version(t.rev),t.localId&&"本地任务 "+t.localId,'执行设备 '+machines[t.mac]+'，审核设备 '+machines[t.review],engines[t.engine]+' · '+p.ratio+(t.engine===3?'':' · '+t.seconds+' 秒'),t.refs&&'参考素材 '+t.refs,t.params&&'参数 '+t.params,...data.tasks.filter(x=>t.deps.includes(x.id)).map(x=>'前序「'+x.title+'」'+(x.status===3?x.result||'已完成':'尚未完成'))].filter(Boolean).join('\n')
  return {receipt:t.receipt,history:t.tickets,selected:t.takes?.find(r=>r.decision==='选用')?.label,format:'xls-web-handoff-1',project:p.title,demo:p.demo,node:t.id,localTaskId:t.localId||null,title:t.title,version:version(t.rev),stage:t.stage,engine:engines[t.engine],assignee:machines[t.mac],reviewer:machines[t.review],status:statuses[t.status],skill:skill?.name,skillVersion:skill?.version,aspect:p.ratio,seconds:t.seconds,prompt:t.prompt,references:t.refs,parameters:t.params,instruction}
 }

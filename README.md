@@ -52,3 +52,11 @@ npm run dev
 应用使用 React、TypeScript、Vinext 和 Cloudflare Workers。前端入口在 `app/page.tsx`，任务逻辑在 `app/api/studio/route.ts`，附件接口在 `app/api/asset/route.ts`，数据库结构在 `db/schema.ts`。
 
 第三方代码随附其原有许可声明，见 `scripts/vite/sites-vite-plugin.LICENSE` 和 `vendor/shadcn-tailwind-4.13.0.LICENSE.md`。
+
+## 三机交接与技能盲测
+
+在同一共享实例选择设备后签收节点。签收有效期 30 分钟，需在原窗口续签。接管前核对已有产物与队列，登记本地编号、生成单号和回执后交接。签收用于防误操作，设备选择不等于身份认证。三份本机数据库相互独立，不能跨实例去重。
+
+节点中的版本审片可载入本机视频，标注时间和复核意见。只保存审片记录，媒体留在本机。技能库可录入同题两版输出，随机盲评四维分、用时及失败率。揭晓后须再次确认才能更新当前工作台模板，基线已变更时请重测。不会修改外部技能或自动发布。
+
+使用 Node 22.13 以上运行 node app/lease.test.mjs、node app/quality.test.mjs、node app/bench.test.mjs 和 npx tsc --noEmit。

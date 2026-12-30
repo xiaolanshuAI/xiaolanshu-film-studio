@@ -1,4 +1,5 @@
 'use client'
+import {Benchmark} from './Benchmark'
 import {useState,useRef,useEffect,useCallback} from 'react'
 import {Bell,Search,Plus,Play,Clapperboard,Clock3,Ratio,ChevronLeft,ChevronRight,CloudCheck,CloudOff,RefreshCw,ChevronDown,SlidersHorizontal,Settings2,MonitorCog,Download,PenLine,Archive,RotateCcw,Network,Boxes,Folder,LayoutDashboard,Workflow,PanelTop,Monitor,BookOpen,Film,Ellipsis,TriangleAlert,Layers3,Check,ClipboardList,UserRoundCog} from 'lucide-react'
 import {type Data,type Project,type Task,progress,empty,roles,machines,pic,statuses,engines,assignee,missing,version} from './model'
@@ -184,9 +185,10 @@ function Detail({p,list}:{p:Project,list:Task[]}){
  <TaskList list={list} p={p}/></>
 }
 function Skills(){
+ const [bench,showBench]=useState(false)
  const {data,open}=useDesk()
  const [filter,set]=useState(-1)
- return <><div className="pageheading"><h1>技能库</h1><button className="btn primary" onClick={()=>open('skill')}><Plus/>新增技能</button></div>
+ return <><div className="pageheading"><h1>技能库</h1>{bench&&<Benchmark close={()=>showBench(false)}/>}<button className="btn" onClick={()=>showBench(true)}>技能盲测</button><button className="btn primary" onClick={()=>open('skill')}><Plus/>新增技能</button></div>
  <div className="between skillhead"><p className="muted">管理本机使用的指令模板、技能包和版本。</p><Select label="适用设备" labels={machines} value={filter} on={set} first="全部设备"/></div>
  <div className="cards">{data.skills.filter(s=>filter<0||s.macs.includes(filter)).map(s=><article key={s.id}><div className="inner skill"><div className="between"><Boxes/><small>{s.enabled?'已启用':'已停用'}</small></div><h3>{s.name}</h3><small>{s.version} · {s.macs.length===3?'全部设备':s.macs.map(n=>machines[n]).join('、')}</small><p>{s.body}</p><button className="btn" onClick={()=>open('skill',s.id)}>管理技能</button></div></article>)}</div></>
 }
